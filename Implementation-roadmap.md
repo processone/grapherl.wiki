@@ -24,17 +24,26 @@ wants to receive along with specifying the lattice name.
 graph_map.erl 
 - graph_map_router: tcp server that listens for lattice requests from the webapp
 and routes it to corresponding graph_map gen_server.
-- graph_map: is a gen_server process that spawns processes on one or more nodes
-which aggregate the requested lattice. The lattice collected is cached for furhter
-requests. A graph_map process will be spawned on the first incoming request for
-a particular lattice.
+- graph_map: is a gen_server process that spawns worker processes which aggregate
+the requested lattice. The lattice collected is cached for further requests.
+A graph_map process will be spawned by graph_map_sup on the first incoming request
+for a particular lattice.
 
 ##graph_db (Grapherl DataBase)
 - modules: graph_db.app.src, graph_db_app.erl, graph_db_sup.erl,
 graph_db_router.erl, gen_cache.erl, gen_db.erl, graph_db.erl
 - configuration
-  - allow user to specify an upper limit on number of data points cached.
-  - time/data point interval after which cache is dumped into database.
+  - MAX_LP: allow user to specify an upper limit on number of lattice points cached.
+  - TIME_INVERVAL/DATA_INTERVAL: time/data point interval after which cache
+    is dumped into database.
+  - DB_CHUNK (day/week/month) : the lattice will be stored in small chucks i.e.
+    lattice points will be stored in one particular database for particular time
+    period after which a new db will be created. DB_CHUNK specifies the time period
+    after which a new db will be created. Value for DB_CHUNK should be decided
+    based on the frequency of lattice points received. NOTE: when retrieving
+    data multiple process will be spawned each retrieving a chuck, so DB_CHUNK
+    should be chosen wisely.
+ 
 - grap_db_router: gen_udp server that receives the data and casts it to the
 corresponding databse api module (which is module using gen_db behaviour).
 - gen_cache: behaviour module of implementing ram caching of incoming lattice
@@ -43,41 +52,31 @@ points.
 - gen_db : this is a behaviour module based on gen_server. It specifies
 database api functions as callbacks. Internally it caches received data into an
 ETS table and on timeout dumps the table into database. ETS caching is required
-becuase we would receive enormous amount of data points every minute, since
+because we would receive enormous amount of data points every minute, since
 disk I/O can be slow we need to cache these points and write them in chunks.
 Since it based of the gen_server user can store details of their database
 inside "State" which will passed as default argument to each callback.
-Furhtermore, any request for data retrival by the webapp will served by a
+Furthermore, any request for data retrieval by the webapp will served by a
 gen_db module which will return latest data by combining ETS cache and data
-from database itself, hence providing the latest data
+from database itself, hence providing the latest data.
+>NOTE: The number of ETS tables per erlang node is limited to ~1500
+
+- grap_db_router receives lattice points which it will forward to corresponding
+gen_db servers.
 
 - graph_levelDB: gen_db module that stores data into the levelDB.
 
->NOTE:
-> - there may be multiple instances of gen_db running on one or more
->  nodes each caching and storing lattice of one kind of data points. Futher,
->  gen_db servers running on single node storing parts of same lattice will
->  cache the lattice in the same ETS table i.e. for caching lattice of one kind
->  there will be a single ETS table.
-> - The number of ETS tables per erlang node is limited to ~1500
 
-- clustering graph_db app can be configured to spawn mulitple gen_db (and maybe
-grap_db_router) processes on different nodes for load distribution, scaling and
-redundency.
+### Possible Future Extensions
+#### **Clustering**
+- Multiple nodes can be attached to from a cluster which can managed using
+pool lib. graph_db/graph_map app will spawn process on these nodes for load
+distribution, scaling and redundancy.
+- Multiple gen_db or graph_map worker processes can spawned on these nodes and
+these processes can be managed using process groups (pg2 lib).
+    - module (graph_db_pm) : process manager gen_server used to manage these
+      multiple gen_db instances.
 
-- implementation details:
-        - gproc is used for process registration of gen_db servers.
-        - each gen_db process will register under two labels:
-        - name :`{n, l, {lattice_Name, Client_Name}}`
-        - property : `{p, l, {lattice_Name}}`
-
-- grap_db_router receives data points which it will forward to corresponding
-gen_db servers using gproc:bcast/3 because there maybe multiple gen_db servers
-running to store same or part of lattice data for redundancy or load
-distribution respectively.
-
->NOTE: gen_db servers storing the same lattice on different nodes are assumed to
->have the same name
 
 ## ejabberd module for stats aggregation
 Following data point format and its details are just a proposal not the
