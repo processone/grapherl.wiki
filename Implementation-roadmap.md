@@ -19,7 +19,7 @@ options to compare and contrast).
 - client requesting for a graph must specify the granularity of the metric it
 wants to receive along with specifying the metric name.
 
-##graph_map (Grapherl Matric Aggregater Processor):
+##graph_map (Grapherl Metric Aggregater Processor):
 - modules: graph_map.app.src, graph_map_app.erl, graph_map_sup.erl, graph_map_router.erl,
 graph_map.erl 
 - graph_map_router: tcp server that listens for metric requests from the webapp
