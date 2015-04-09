@@ -33,10 +33,10 @@ for a particular metric.
 - modules: graph_db.app.src, graph_db_app.erl, graph_db_sup.erl,
 graph_db_router.erl, gen_cache.erl, gen_db.erl, graph_db.erl
 - configuration
-  - MAX_LP: allow user to specify an upper limit on number of metric points cached.
+  - MAX_MP: allow user to specify an upper limit on number of metric points cached.
   - TIME_INVERVAL/DATA_INTERVAL: time/data point interval after which cache
     is dumped into database.
-  - DB_CHUNK (day/week/month) : the metric will be stored in small chucks i.e.
+  - DB_CHUNK (none/day/week/month) : the metric can be stored in small chucks i.e.
     metric points will be stored in one particular database for particular time
     period after which a new db will be created. DB_CHUNK specifies the time period
     after which a new db will be created. Value for DB_CHUNK should be decided
@@ -44,25 +44,27 @@ graph_db_router.erl, gen_cache.erl, gen_db.erl, graph_db.erl
     data multiple process will be spawned each retrieving a chuck, so DB_CHUNK
     should be chosen wisely.
  
-- grap_db_router: gen_udp server that receives the data and casts it to the
-corresponding databse api module (which is module using gen_db behaviour).
+- graph_db_router: gen_udp server that receives the data and casts it to the
+corresponding databse api module (which is module using gen_db behaviour). For
+scalability we can have mulitple routers, it is up to the admin to start a router
+and configure the clients to send data to the new router.
+
 - gen_cache: behaviour module of implementing ram caching of incoming metric
 points.
+
 - graph_ETS: gen_cache module for caching using ETS.
+
 - gen_db : this is a behaviour module based on gen_server. It specifies
 database api functions as callbacks. Internally it caches received data into an
-ETS table and on timeout dumps the table into database. ETS caching is required
-because we would receive enormous amount of data points every minute, since
-disk I/O can be slow we need to cache these points and write them in chunks.
+ETS table (using graph_ETS) and on timeout dumps the table into database. ETS
+caching is required because we would receive enormous amount of data points every
+minute, since disk I/O can be slow we need to cache these points and write them in chunks.
 Since it based of the gen_server user can store details of their database
 inside "State" which will passed as default argument to each callback.
 Furthermore, any request for data retrieval by the webapp will served by a
 gen_db module which will return latest data by combining ETS cache and data
 from database itself, hence providing the latest data.
 >NOTE: The number of ETS tables per erlang node is limited to ~1500
-
-- grap_db_router receives metric points which it will forward to corresponding
-gen_db servers.
 
 - graph_levelDB: gen_db module that stores data into the levelDB.
 
@@ -82,7 +84,7 @@ these processes can be managed using process groups (pg2 lib).
 Following data point format and its details are just a proposal not the
 final format. Any suggestions are welcomed.
 
-- data point format : [{lid, MetricId}, {lp, {TimeStamp, Value}}]
+- data point format : [{mid, MetricId}, {mp, {TimeStamp, Value}}]
     - MetricId (mid) may be of the format : `[{mn, metric_name}, {cn, client_name}, {t, u|m|b}]`
     - acronyms :
         - mp : metric point
@@ -90,7 +92,7 @@ final format. Any suggestions are welcomed.
         - cn : client name
         - t  : type (specifies the forwarding strategy for the metric point)
 
-    eg. `[{lid, [{ln, cpu_usage}, {cn, www.server01.com}, {t,u}]}, {lp, [{TimeStamp, 47}]}]`
+    eg. `[{lid, [{ln, cpu_usage}, {cn, www.server01.com}, {t,u}]}, {mp, [{TimeStamp, 1.01}]}]`
 
     **u** : unicast, will send the data point to the corresponding gen_db
     process
